@@ -139,7 +139,11 @@ npm run test:all
 
 Set `CHROME_PATH` for a custom Chrome executable. With a Playwright WebKit build already installed, run `RADAR_BROWSER=webkit npm run test:ui`. Set `WEBKIT_PATH` if needed. Browser output stays in the ignored `test-results/` directory. Use only synthetic fixtures for public screenshots.
 
-[CI](.github/workflows/test.yml) runs the full suite on Ubuntu with Node 22 and Chrome. Local testing covers macOS with Chrome and Playwright WebKit. Windows, native Safari, containers and live authenticated PR lookups are unverified. The PR tests substitute controlled responses for `gh`.
+### What has been verified
+
+- [GitHub Actions](.github/workflows/test.yml) runs the full suite on Ubuntu with Node 22 and Chrome. The same browser tests passed locally on macOS in Chrome and Playwright WebKit.
+- A manual check with the authenticated GitHub CLI read this public repository’s empty PR list. The automated tests use simulated `gh` responses for matching open and draft PRs, excluding forks, and handling authentication or network failures. A live match against an open PR remains unverified.
+- Windows, native Safari and containerized environments have not been tested.
 
 ## Troubleshooting
 

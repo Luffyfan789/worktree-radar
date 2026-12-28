@@ -1,0 +1,16 @@
+{
+  "name": "worktree-radar",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A read-only localhost dashboard for Git worktrees and development servers.",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node radar.mjs",
+    "demo": "node radar.mjs --demo",
+    "test": "node --test test/*.test.mjs",
+    "test:browser": "node scripts/browser.mjs",
+    "test:all": "npm test && npm run test:browser"
+  },
+  "devDependencies": { "playwright-core": "1.66.1" }
+}

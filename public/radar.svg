@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="220" viewBox="0 0 660 220" fill="none">
+ <defs>
+  <radialGradient id="wash"><stop stop-color="#305838" stop-opacity=".58"/><stop offset=".78" stop-color="#1b3024" stop-opacity=".28"/><stop offset="1" stop-color="#1b3024" stop-opacity="0"/></radialGradient>
+  <linearGradient id="trail" gradientUnits="userSpaceOnUse" x1="427" y1="105" x2="377" y2="8">
+   <stop stop-color="#b1fa7c" stop-opacity=".36"/><stop offset=".32" stop-color="#9ee473" stop-opacity=".2"/><stop offset="1" stop-color="#8cc76e" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".45" stop-color="white" stop-opacity=".9"/><stop offset=".72" stop-color="white"/><stop offset="1" stop-color="white" stop-opacity=".52"/></linearGradient>
+  <mask id="view"><rect width="660" height="220" fill="url(#fade)"/></mask>
+  <pattern id="dot" width="16" height="16" patternUnits="userSpaceOnUse" x="8" y="14">
+    <circle cx="0.9" cy="0.9" r=".9" fill="#a3daad" opacity=".28"/>
+  </pattern>
+  <radialGradient id="light"><stop stop-color="#b9fc87" stop-opacity=".8"/><stop offset="1" stop-color="#9af675" stop-opacity="0"/></radialGradient>
+  <g id="ping">
+   <circle r="16" fill="url(#light)" opacity=".34"/>
+   <circle r="8" stroke="#a8ed80" stroke-opacity=".37"/>
+   <circle r="3.3" fill="#c0ff91"/>
+  </g>
+  <path id="cross" d="M-4 0h8M0-4v8" stroke="#93d380" stroke-width="1.2" stroke-opacity=".58"/>
+ </defs>
+ <g mask="url(#view)">
+  <ellipse cx="435" cy="110" rx="338" ry="231" fill="url(#wash)"/>
+  <rect width="660" height="220" fill="url(#dot)"/>
+  <g transform="translate(424 110)" stroke="#9ed28c">
+   <g stroke-opacity=".19">
+    <path d="M-364 0h640M0-220v440M-232-134l464 268M-232 134l464-268M-133-231l266 462M-133 231l266-462"/>
+    <circle r="40"/><circle r="80"/><circle r="120"/><circle r="160"/><circle r="200"/><circle r="240"/><circle r="280"/><circle r="320"/>
+   </g>
+   <circle r="116" stroke-width="5" stroke-dasharray="1 7.1" stroke-opacity=".23"/>
+   <circle r="196" stroke-width="5" stroke-dasharray="1 9.26" stroke-opacity=".22"/>
+   <circle r="160" stroke-dasharray="2 5" stroke-opacity=".33"/>
+   <circle r="80" stroke-dasharray="1 4" stroke-opacity=".32"/>
+   <circle r="3.5" fill="#bcf899" stroke="none"/>
+  </g>
+  <path d="M424 110 321-135 680-17Z" fill="url(#trail)"/>
+  <path d="M424 110 680-17" stroke="#b6fe8b" stroke-width="1.25"/>
+  <use href="#ping" x="484" y="58"/><use href="#ping" x="315" y="61"/>
+  <use href="#ping" x="574" y="160"/><use href="#ping" x="360" y="145"/>
+  <use href="#cross" x="184" y="110"/><use href="#cross" x="244" y="28"/>
+  <use href="#cross" x="244" y="192"/><use href="#cross" x="624" y="110"/>
+  <use href="#cross" x="424" y="30"/><use href="#cross" x="424" y="190"/>
+  <circle cx="271" cy="157" r="2.8" fill="#a7bf91"/>
+  <circle cx="526" cy="109" r="2.5" fill="#a7bf91"/>
+  <circle cx="391" cy="47" r="2" fill="#a7bf91"/>
+ </g>
+</svg>

@@ -1,5 +1,6 @@
 // Fixed, local line icons on a 24px grid. Data never becomes SVG markup.
 const paths = {
+  keyboard: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.2m3.8 0h.2m3.8 0h.2m3.8 0h.2M6 12h.2m3.8 0h.2m3.8 0h.2m3.8 0h.2M8 15h8"/>',
   refresh: '<path d="M20 9a8.4 8.4 0 0 0-14.2-3L3 9m0-5v5h5M4 15a8.4 8.4 0 0 0 14.2 3l2.8-3m0 5v-5h-5"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.75"/><path d="m16 16 4.5 4.5"/>',
   branch: '<path d="M6 3v12m0 0a12 12 0 0 0 11-8"/><circle cx="6" cy="18" r="3"/><circle cx="17.5" cy="4.5" r="2.5"/>',

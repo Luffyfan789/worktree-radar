@@ -5,21 +5,16 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { chromium, webkit } from 'playwright-core';
+import { engine, launchBrowser } from './browser-runtime.mjs';
 import { configFromArgs } from '../lib/config.mjs';
 import { createDashboard, listenLocal } from '../lib/http.mjs';
 import { snapshot } from '../lib/snapshot.mjs';
 
 const execute = promisify(execFile);
-const output = process.env.RADAR_BROWSER === 'webkit' ? 'test-results/webkit' : 'test-results';
+const output = engine.name() === 'webkit' ? 'test-results/webkit' : 'test-results';
 const root = await realpath(await mkdtemp(join(tmpdir(), 'worktree-radar-browser-')));
 const main = join(root, 'sandbox');
 const linked = join(root, 'feature checkout');
-const chrome = process.env.CHROME_PATH;
-const useWebKit = process.env.RADAR_BROWSER === 'webkit';
-const engine = useWebKit ? webkit : chromium;
-const launch = useWebKit ? { executablePath: process.env.WEBKIT_PATH } :
-  chrome ? { executablePath: chrome } : { channel: 'chrome' };
 let browser;
 let listener;
 let source = () => snapshot(configFromArgs(['--demo']));
@@ -61,7 +56,7 @@ async function makeWorkspace() {
 try {
   await mkdir(output, { recursive: true });
   const url = await listenLocal(server, 0);
-  browser = await engine.launch({ ...launch, headless: true, timeout: 120000 });
+  browser = await launchBrowser();
   console.log('Browser ready · ' + engine.name() + ' ' + browser.version());
   const page = await browser.newPage({ viewport: { width: 1440, height: 930 }, reducedMotion: 'reduce' });
   page.setDefaultTimeout(45000);

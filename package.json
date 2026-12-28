@@ -2,6 +2,8 @@
   "name": "worktree-radar",
   "version": "1.0.0",
   "private": true,
+  "license": "UNLICENSED",
+  "repository": "github:Luffyfan789/worktree-radar",
   "description": "A read-only localhost dashboard for Git worktrees and development servers.",
   "type": "module",
   "engines": { "node": ">=22" },
@@ -10,7 +12,11 @@
     "demo": "node radar.mjs --demo",
     "test": "node --test test/*.test.mjs",
     "test:browser": "node scripts/browser.mjs",
-    "test:all": "npm test && npm run test:browser"
+    "test:layout": "node scripts/layout-check.mjs",
+    "test:keyboard": "node scripts/keyboard-check.mjs",
+    "test:art": "node scripts/illustration.mjs --check",
+    "test:ui": "npm run test:browser && npm run test:layout && npm run test:keyboard",
+    "test:all": "npm test && npm run test:art && npm run test:ui"
   },
   "devDependencies": { "playwright-core": "1.66.1" }
 }

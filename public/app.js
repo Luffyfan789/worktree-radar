@@ -10,6 +10,7 @@ let stale = false;
 let auto = false;
 let lastAttempt = 0;
 let activeTree;
+let panelOpener;
 const collapsed = new Set();
 
 for (const el of document.querySelectorAll('[data-icon]')) {
@@ -37,8 +38,7 @@ function renderMetrics() {
     const value = enabled ? totals[key] : '–';
     const caption = value === 1 && ['all', 'servers'].includes(key) ? label.slice(0, -1) : label;
     return `<button type="button" data-filter="${key}" class="metric ${key}" title="${enabled ? title : 'Unavailable'}" ${enabled ? '' : 'disabled'}>
-        <span class="value">${value}</span>
-        <span class="metric-label">${icon(glyph, 16)}${caption}</span>
+        <span class="metric-label">${icon(glyph, 16)}${key === 'all' ? 'All' : caption}</span><span class="value">${value}</span>
       </button>`;
   }).join('');
 }
@@ -64,7 +64,7 @@ function changes(tree) {
       (tree.untracked ? `<span class="new">+${tree.untracked} new</span>` : '');
   }
   if (matches(tree, 'clean')) return `<span class="clean" title="No direct changes found with external Git filters disabled. Edits inside submodules are excluded.">${icon('clean', 15)}Clean</span>`;
-  return (tree.changed ? `<span class="modified-text"><i></i>${tree.changed} changed${tree.filteredChanges ? '*' : ''}</span>` : '') +
+  return (tree.changed ? `<span class="modified-text">${tree.changed} changed${tree.filteredChanges ? '*' : ''}</span>` : '') +
     (tree.untracked ? `<span class="new">${tree.changed ? '+' : ''}${tree.untracked} ${tree.changed ? 'new' : 'untracked'}</span>` : '');
 }
 
@@ -75,6 +75,12 @@ function sync(tree) {
   if (!tree.ahead && !tree.behind) return `<span class="muted">${icon('sync', 16)}In sync</span>`;
   return (tree.ahead ? `<span class="ahead" aria-label="${tree.ahead} ahead">${icon('up', 15)}${tree.ahead}<span class="direction"> ahead</span></span>` : '') +
     (tree.behind ? `<span class="behind-text" aria-label="${tree.behind} behind">${icon('behind', 15)}${tree.behind}<span class="direction"> behind</span></span>` : '');
+}
+
+function listenerNote(tree) {
+  if (!data.config.servers) return 'Server detection is off.';
+  if (tree.error || tree.prunable) return 'This checkout could not be checked for servers.';
+  return 'No matching listeners detected.';
 }
 
 function serverTag(server) {
@@ -94,27 +100,83 @@ function prTag(pr) {
     ${icon('pr', 14)}${pr.isDraft ? 'Draft ' : ''}#${pr.number}${icon('external', 12)}</a>` : '';
 }
 
-function renderRow(tree, groupIndex) {
-  const key = groupIndex + '-' + tree.treeIndex;
-  const name = branchName(tree);
-  const badges = [
+
+function quickCopy(key, field, label) {
+  return `<button class="quick-copy" data-checkout="${key}" data-copy="${field}"
+    aria-label="Copy ${label}" title="Copy ${label}" type="button">${icon('copy', 15)}</button>`;
+}
+
+function primaryFlags(tree) {
+  return [
     tree.primary ? '<span class="primary">Primary</span>' : '',
     tree.locked ? `<span class="locked" title="Locked" aria-label="Locked">${icon('lock', 14)}</span>` : '',
     tree.pr ? prTag(tree.pr) : ''
   ].join('');
-  const branchIcon = tree.detached ? 'commit' : 'branch';
-  const value = name + (tree.detached && tree.head ? ' · ' + tree.head.slice(0, 7) : '');
+}
+
+function branchButton(tree, key) {
+  const value = branchName(tree) + (tree.detached && tree.head ? ' · ' + tree.head.slice(0, 7) : '');
+  return `<button class="row-button" type="button" data-tree="${key}" aria-haspopup="dialog"
+    aria-label="Details for ${e(value)} at ${e(tree.label)}" title="${e(value)}">${e(value)}</button>`;
+}
+
+function node(tree) {
+  const state = tree.error || tree.conflicts ? 'problem' : matches(tree, 'modified') ? 'modified' : 'ready';
+  return `<span class="node ${state}" aria-hidden="true"></span>`;
+}
+
+// When a workspace contains only one checkout, its most useful details
+// fit on the page. Keep a filtered multi-checkout index stable as users type.
+function renderSingle(tree, key) {
+  const ports = tree.servers.map(server =>
+    `<li class="listener"><span class="listener-name">${icon('activity', 18)}<bdi>${e(server.process)}</bdi>
+      <small>PID ${server.pid}</small></span>${serverTag(server)}</li>`).join('');
+  const fileSummary = [['staged', tree.staged], ['unstaged', tree.unstaged], ['untracked', tree.untracked]];
+  const tracking = tree.upstream
+    ? `<span class="remote">${e(tree.upstream)}</span>${sync(tree)}` : sync(tree);
+  return `<li class="row single" data-key="${key}">
+    <div class="single-top">
+      ${node(tree)}
+      <div class="branch-line">${branchButton(tree, key)}${primaryFlags(tree)}</div>
+      <div class="changes">${changes(tree)}</div>
+      <div class="address"><code class="path" title="${e(tree.path)}">${e(tree.label)}</code>
+        ${quickCopy(key, 'path', 'worktree path')}</div>
+    </div>
+    <div class="sheet">
+      <div class="checkout">
+        ${tree.error ? `<p class="error-text">${e(tree.error)}</p>` : ''}
+        <dl class="ledger">
+          <div><dt>Commit</dt><dd>${tree.head
+            ? `<code title="${e(tree.head)}">${e(tree.head.slice(0, 9))}</code>${quickCopy(key, 'head', 'commit hash')}`
+            : (tree.error ? 'Unavailable' : 'No commits')}</dd></div>
+          <div><dt>Upstream</dt><dd class="sync">${tracking}</dd></div>
+          ${tree.error ? '' : `<div><dt>Files</dt><dd class="files">${fileSummary.map(([label, n]) =>
+            `<span>${n} ${label}</span>`).join('')}</dd></div>`}
+        </dl>
+      </div>
+      <div class="listeners">
+        <h4>${ports ? count(tree.servers.length, 'local server') : 'Development servers'}</h4>
+        ${ports ? `<ul>${ports}</ul>` : `<p>${listenerNote(tree)}</p>`}
+      </div>
+    </div>
+    <button type="button" class="inspect" data-tree="${key}" aria-haspopup="dialog">
+      Worktree details ${icon('right', 15)}
+    </button>
+  </li>`;
+}
+
+function renderRow(tree, groupIndex, solo) {
+  const key = groupIndex + '-' + tree.treeIndex;
+  if (solo) return renderSingle(tree, key);
   const ports = tree.servers.slice(0, 1).map(serverTag).join('') +
     (tree.servers.length > 1 ? `<span class="more">+${tree.servers.length - 1}</span>` : '');
   return `<li class="row data-grid" data-key="${key}">
     <div class="identity">
-      <span class="branch-icon">${icon(branchIcon, 17)}</span>
+      ${node(tree)}
       <div class="branch-info">
-        <div class="branch-line">
-          <button class="row-button" type="button" data-tree="${key}" aria-haspopup="dialog"
-            aria-label="Details for ${e(value)} at ${e(tree.label)}" title="${e(value)}">${e(value)}</button>${badges}
-        </div>
-        <span class="path" title="${e(tree.path)}">${e(tree.label)}</span>
+        <div class="branch-line">${branchButton(tree, key)}${primaryFlags(tree)}</div>
+        <div class="address"><span class="path" title="${e(tree.path)}">${e(tree.label)}</span>
+          ${quickCopy(key, 'path', 'worktree path for ' + e(branchName(tree)))}</div>
       </div>
     </div>
     <div class="changes"><span class="sr-only">Changes </span>${changes(tree)}</div>
@@ -124,24 +186,24 @@ function renderRow(tree, groupIndex) {
   </li>`;
 }
 
-function renderGroup(repo) {
+function renderGroup(repo, solo) {
   const expanded = !collapsed.has(repo.path);
   const index = repo.groupIndex;
   const body = 'trees-' + index;
   const duplicate = data.repositories.some(other => other !== data.repositories[index] && other.name === repo.name);
-  return `<section class="group" aria-labelledby="repo-${index}">
+  return `<section class="group${solo ? ' solo' : ''}" aria-labelledby="repo-${index}">
     <div class="group-head data-grid">
       <h3 id="repo-${index}">
         <button class="repo-button" type="button" data-repo="${index}" aria-expanded="${expanded}" aria-controls="${body}" title="${e(repo.label)}">
-          <span class="repo-mark tone-${index % 5}">${icon('repo', 16)}</span>
+          <span class="repo-mark">${icon('branch', 20)}</span>
           <span class="repo-name">${e(duplicate ? repo.label : repo.name)}</span>
-          <span class="count">${repo.worktrees.length}</span>
+          ${solo ? '' : `<span class="count">${repo.worktrees.length}</span>`}
           <span class="repo-caret">${icon('down', 15)}</span>
         </button>
       </h3>
-      <span class="column">Changes</span><span class="column">Upstream</span><span class="column">Servers</span>
+      ${solo ? '' : '<span class="column">Changes</span><span class="column">Upstream</span><span class="column">Servers</span>'}
     </div>
-    <ul id="${body}" ${expanded ? '' : 'hidden'}>${repo.worktrees.map(tree => renderRow(tree, index)).join('')}</ul>
+    <ul id="${body}" ${expanded ? '' : 'hidden'}>${repo.worktrees.map(tree => renderRow(tree, index, solo)).join('')}</ul>
   </section>`;
 }
 
@@ -179,10 +241,12 @@ function renderGroups() {
     metric.classList.toggle('active', active && filter !== 'all');
   }
   $('repo-heading').textContent = currentGroups.length === 1 ? 'Repository' : 'Repositories';
-  $('repo-count').textContent = currentGroups.length;
+  $('metrics').hidden = total < 2;
+  $('fold').hidden = data.repositories.length < 2;
+  $('worktrees').classList.toggle('one', total === 1);
   $('results-meta').hidden = !filtered || !shown;
   $('results-meta').innerHTML = `Showing ${shown} of ${total} worktrees <button type="button" data-clear>Clear filters</button>`;
-  $('groups').innerHTML = currentGroups.length ? currentGroups.map(renderGroup).join('') : emptyState(total > 0);
+  $('groups').innerHTML = currentGroups.length ? currentGroups.map(repo => renderGroup(repo, total === 1)).join('') : emptyState(total > 0);
   updateFold();
   announce(count(shown, 'worktree') + ' in ' + count(currentGroups.length, 'repository', 'repositories'));
 }
@@ -202,6 +266,7 @@ function renderWarnings() {
 function openPanel(title, html, opener) {
   // Safari does not focus pointer-activated buttons. Give native dialogs a
   // concrete return target for both pointer and keyboard activation.
+  panelOpener = opener;
   opener?.focus({ preventScroll: true });
   $('panel-title').textContent = title;
   $('panel-body').innerHTML = html;
@@ -210,7 +275,7 @@ function openPanel(title, html, opener) {
   $('close').focus();
 }
 
-function openDetails(key) {
+function openDetails(key, opener) {
   if (!data || !key) return;
   const [group, index] = key.split('-').map(Number);
   const repo = data.repositories[group];
@@ -250,8 +315,37 @@ function openDetails(key) {
     <section class="info-section"><h3>Development servers</h3>
       ${serverList ? `<ul class="server-list">${serverList}</ul>
         <p>${data.config.demo ? 'Sample ports are disabled in demo mode.' : 'These TCP listeners were matched by working directory. Links assume HTTP. No ports were probed.'}</p>`
-        : `<p>${data.config.servers ? 'No matching listeners detected.' : 'Server detection is off.'}</p>`}
-    </section>`, document.querySelector(`[data-tree="${key}"]`));
+        : `<p>${listenerNote(tree)}</p>`}
+    </section>`, opener ?? document.querySelector(`[data-tree="${key}"]`));
+}
+
+
+const shortcutGuide = `<section class="info-section keys">
+  <dl>
+    <div><dt>Search worktrees</dt><dd><kbd>/</kbd></dd></div>
+    <div><dt>Next or previous worktree</dt><dd><kbd>J</kbd> <kbd>K</kbd></dd></div>
+    <div><dt>Inspect focused worktree</dt><dd><kbd>Enter</kbd></dd></div>
+    <div><dt>Refresh</dt><dd><kbd>R</kbd></dd></div>
+    <div><dt>Clear search or close panel</dt><dd><kbd>Esc</kbd></dd></div>
+    <div><dt>Keyboard shortcuts</dt><dd><kbd>?</kbd></dd></div>
+  </dl>
+</section>`;
+
+function shortcuts() {
+  if (!data || $('panel').open) return;
+  activeTree = undefined;
+  const opener = document.activeElement === document.body ? $('shortcuts') : document.activeElement;
+  openPanel('Keyboard shortcuts', shortcutGuide, opener);
+}
+
+function stepTree(dir) {
+  const list = [...document.querySelectorAll('.group > ul:not([hidden]) .row-button')];
+  if (!list.length) return;
+  const row = document.activeElement.closest('.row');
+  const index = list.indexOf(row?.querySelector('.row-button'));
+  const next = index === -1 ? (dir > 0 ? 0 : list.length - 1) : (index + dir + list.length) % list.length;
+  list[next].focus({ preventScroll: true });
+  list[next].closest('.row').scrollIntoView({ block: 'nearest' });
 }
 
 function settings(event) {
@@ -279,12 +373,7 @@ function settings(event) {
       <p>External Git filters are disabled. For filtered files, confirm unexpected changes or a clean result with your normal Git tools.</p>
       <p>${prs ? 'The local GitHub CLI reads open pull requests from eligible GitHub.com origins.' : 'No GitHub requests. Use --prs at startup to opt in with an authenticated GitHub CLI.'}</p>
     </section>
-    <section class="info-section">
-      <h3>Keyboard shortcuts</h3>
-      <dl><div><dt>Search worktrees</dt><dd><kbd>/</kbd></dd></div>
-        <div><dt>Refresh</dt><dd><kbd>R</kbd></dd></div>
-        <div><dt>Clear search or close panel</dt><dd><kbd>Esc</kbd></dd></div></dl>
-    </section>`, event?.currentTarget);
+    <h3 class="key-title">Keyboard shortcuts</h3>${shortcutGuide}`, event?.currentTarget);
 }
 
 function timestamp() {
@@ -297,6 +386,34 @@ function timestamp() {
   $('updated').title = new Date(data.scannedAt).toLocaleString();
 }
 
+// Capture focus at response time. A slow scan must never interrupt a search
+// or a dialog the user has opened since it started.
+function rememberFocus() {
+  const button = $('panel').open ? panelOpener : document.activeElement;
+  if (!button || !data) return;
+  const path = button.closest('.row')?.querySelector('.path')?.title;
+  const repo = data.repositories[button.dataset.repo]?.path;
+  const metric = button.dataset.filter;
+  if (!path && !repo && !metric) return;
+  return () => {
+    let target;
+    if (path) {
+      const row = [...document.querySelectorAll('.row')].find(row => row.querySelector('.path').title === path);
+      if (button.dataset.copy) target = row?.querySelector(`[data-copy="${button.dataset.copy}"]`);
+      if (button.matches('.inspect')) target = row?.querySelector('.inspect');
+      if (button.matches('a.port, a.pr')) target = [...row?.querySelectorAll('a') ?? []].find(link => link.href === button.href);
+      target ??= row?.querySelector('.row-button');
+    } else if (repo) {
+      target = [...document.querySelectorAll('.repo-button')].find(el => data.repositories[el.dataset.repo]?.path === repo);
+    } else {
+      target = $('metrics').querySelector(`[data-filter="${metric}"]`);
+    }
+    if (!target || target.disabled || target.closest('[hidden]')) target = $('query');
+    if ($('panel').open) panelOpener = target;
+    else target.focus({ preventScroll: true });
+  };
+}
+
 async function refresh() {
   if (busy) return;
   busy = true;
@@ -305,8 +422,6 @@ async function refresh() {
   $('updated').textContent = 'Scanning…';
   $('groups').setAttribute('aria-busy', 'true');
   announce('Scanning worktrees');
-  const focused = document.activeElement;
-  const previousPath = focused?.dataset.tree && focused.closest('.row')?.querySelector('.path')?.title;
   try {
     const response = await fetch('/api/snapshot', {
       headers: { 'X-Radar-Request': '1' },
@@ -315,17 +430,20 @@ async function refresh() {
     if (!response.ok) throw new Error('scan');
     const next = await response.json();
     if (!Array.isArray(next.repositories) || !next.config) throw new Error('scan');
+    const restore = rememberFocus();
     data = next;
     stale = false;
     $('problem').hidden = true;
     $('preferences').disabled = false;
     $('roots').disabled = false;
+    $('shortcuts').disabled = false;
     const { demo, roots } = data.config;
     $('mode').hidden = false;
     $('mode').textContent = demo ? 'Demo data' : 'Local only';
     if (data.config.prs) $('mode').textContent = 'Local + GitHub';
     $('mode').classList.toggle('demo', demo);
     $('roots').children[1].textContent = roots.length === 1 ? roots[0] : count(roots.length, 'scan root');
+    $('roots').setAttribute('aria-label', 'View scan roots · ' + roots.join(' · '));
     $('roots').title = 'View scan roots · ' + roots.join(' · ');
     $('summary').textContent = count(data.repositories.length, 'repository', 'repositories') +
       ' · ' + count(summarize(data.repositories).all, 'worktree') +
@@ -334,10 +452,7 @@ async function refresh() {
     renderControls();
     renderWarnings();
     renderGroups();
-    if (previousPath && !focused.isConnected && !$('panel').open) {
-      const match = [...document.querySelectorAll('.row')].find(row => row.querySelector('.path').title === previousPath);
-      (match?.querySelector('button') || $('query')).focus({ preventScroll: true });
-    }
+    restore?.();
   } catch (error) {
     stale = true;
     $('problem').hidden = false;
@@ -371,10 +486,20 @@ function reset() {
   $('query').focus();
 }
 
+$('shortcuts').addEventListener('click', shortcuts);
 $('refresh').addEventListener('click', refresh);
 $('preferences').addEventListener('click', settings);
 $('roots').addEventListener('click', settings);
 $('close').addEventListener('click', () => $('panel').close());
+$('panel').addEventListener('close', () => {
+  if ($('panel').open) return;
+  // A refresh can replace the original button while the dialog is open.
+  // WebKit may still report the hidden close button during this event.
+  if (document.activeElement === document.body || $('panel').contains(document.activeElement)) {
+    panelOpener?.focus({ preventScroll: true });
+  }
+  panelOpener = undefined;
+});
 $('panel').addEventListener('click', event => {
   if (event.target !== $('panel')) return;
   const rect = $('panel').getBoundingClientRect();
@@ -403,22 +528,38 @@ $('fold').addEventListener('click', () => {
 document.addEventListener('click', async event => {
   const target = event.target;
   if (target.closest('a')) return;
-  const action = target.closest('button');
+  let action = target.closest('button');
   if (action?.hasAttribute('data-clear')) return reset();
   if (action?.hasAttribute('data-retry')) return refresh();
   if (action?.hasAttribute('data-settings')) return settings({ currentTarget: action });
-  if (action?.hasAttribute('data-tree')) return openDetails(action.dataset.tree);
+  if (action?.hasAttribute('data-tree')) return openDetails(action.dataset.tree, action);
   if (action?.dataset.filter) {
     const key = action.dataset.filter;
     if (key === 'all') $('query').value = '';
     changeFilter(key === $('filter').value ? 'all' : key);
-  } else if (action?.dataset.copy && activeTree) {
+  } else if (action?.dataset.copy) {
+    const key = action.dataset.checkout;
+    const [group, index] = key ? key.split('-').map(Number) : [];
+    const tree = key ? data.repositories[group]?.worktrees[index] : activeTree;
+    if (!tree || !['path', 'head'].includes(action.dataset.copy)) return;
+    action.dataset.originalTitle ??= action.title;
+    const size = key ? 15 : 16;
     try {
-      await navigator.clipboard.writeText(activeTree[action.dataset.copy]);
-      action.innerHTML = icon('check', 16);
-      setTimeout(() => { action.innerHTML = icon('copy', 16); }, 1400);
+      await navigator.clipboard.writeText(tree[action.dataset.copy]);
+      action.innerHTML = icon('check', size);
+      action.title = 'Copied';
+      clearTimeout(action.feedbackTimer);
+      action.feedbackTimer = setTimeout(() => {
+        action.innerHTML = icon('copy', size);
+        action.title = action.dataset.originalTitle;
+      }, 1400);
       announce('Copied');
     } catch {
+      if (!action.isConnected || (key ? $('panel').open : !$('panel').open)) return;
+      if (key) {
+        openDetails(key, action);
+        action = $('panel').querySelector('[data-copy="' + action.dataset.copy + '"]');
+      }
       const range = document.createRange();
       range.selectNodeContents(action.previousElementSibling);
       const selection = window.getSelection();
@@ -437,7 +578,7 @@ document.addEventListener('click', async event => {
     action.setAttribute('aria-expanded', String(!collapse));
     $(action.getAttribute('aria-controls')).hidden = collapse;
     updateFold();
-  } else if (target.closest('.row') && !window.getSelection()?.toString()) {
+  } else if (target.closest('.row:not(.single)') && !window.getSelection()?.toString()) {
     openDetails(target.closest('.row').dataset.key);
   }
 });
@@ -455,6 +596,12 @@ document.addEventListener('keydown', event => {
   if (event.key === '/') {
     event.preventDefault();
     $('query').focus();
+  } else if (event.key === '?' && !event.repeat) {
+    event.preventDefault();
+    shortcuts();
+  } else if (event.key === 'j' || event.key === 'k') {
+    event.preventDefault();
+    stepTree(event.key === 'j' ? 1 : -1);
   } else if (event.key.toLowerCase() === 'r') {
     event.preventDefault();
     refresh();

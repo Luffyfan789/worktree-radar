@@ -1,0 +1,36 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Git, listeners and Chrome
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Check local tools
+        run: |
+          git --version
+          google-chrome --version
+          if ! command -v lsof; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends lsof
+          fi
+      - name: Install the browser test driver
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Run unit, integration and browser tests
+        run: npm run test:all
